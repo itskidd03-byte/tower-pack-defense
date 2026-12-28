@@ -1,0 +1,151 @@
+import {
+  Activity, Anvil, Archive, ArrowDown, ArrowRight, ArrowUp, Axe, Backpack, BadgeCheck, Bell, Bird, Bone,
+  BookOpen, Bot, Castle, Cat, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Circle, CircleAlert,
+  CircleCheck, CircleDollarSign, CircleHelp, Clock, Cog, Coins, Compass, Crosshair, Crown, Cuboid, Dices, Dog,
+  Dumbbell, Eye, EyeOff, Feather, Fish, Flag, Flame, FlaskConical, Flower2, Footprints, Gem, Ghost, Hammer, Hand,
+  Heart, HeartPulse, Hexagon, Hourglass, Info, Key, Landmark, Leaf, Link, Lock, Magnet, Maximize, Medal,
+  Milestone, Minimize, Minus, Moon, MoreHorizontal, MousePointerClick, Mountain, Move, Music, Orbit, Package,
+  Pause, Play, Plus, Rabbit, RefreshCw, RotateCcw, Scale, Scroll, ScrollText, Settings, Shield, ShieldCheck,
+  ShieldHalf, Skull, Sparkles, Sprout, Star, Store, Sun, Sword, Swords, Target, Tent, Timer, Triangle,
+  TriangleAlert, Trophy, Turtle, Users, Vault, Volume2, VolumeX, Wand, Wand2, Warehouse, Wind, Wrench, X, Zap,
+} from 'lucide-react';
+
+export type IconComponent = typeof Shield;
+
+export const ICONS: Record<string, IconComponent> = {
+  activity: Activity,
+  anvil: Anvil,
+  archive: Archive,
+  arrowdown: ArrowDown,
+  arrowright: ArrowRight,
+  arrowup: ArrowUp,
+  axe: Axe,
+  backpack: Backpack,
+  badgecheck: BadgeCheck,
+  bell: Bell,
+  bird: Bird,
+  bone: Bone,
+  bookopen: BookOpen,
+  bot: Bot,
+  'circle-dollar': CircleDollarSign,
+  circledollar: CircleDollarSign,
+  castle: Castle,
+  cat: Cat,
+  check: Check,
+  chevrondown: ChevronDown,
+  chevronleft: ChevronLeft,
+  chevronright: ChevronRight,
+  chevronup: ChevronUp,
+  circle: Circle,
+  circlealert: CircleAlert,
+  circlecheck: CircleCheck,
+  circlehelp: CircleHelp,
+  clock: Clock,
+  cog: Cog,
+  coins: Coins,
+  compass: Compass,
+  crosshair: Crosshair,
+  crown: Crown,
+  cuboid: Cuboid,
+  dices: Dices,
+  dog: Dog,
+  dumbbell: Dumbbell,
+  eye: Eye,
+  eyeoff: EyeOff,
+  feather: Feather,
+  fish: Fish,
+  flag: Flag,
+  flame: Flame,
+  flask: FlaskConical,
+  flower2: Flower2,
+  footprints: Footprints,
+  gem: Gem,
+  ghost: Ghost,
+  hammer: Hammer,
+  hand: Hand,
+  heart: Heart,
+  heartpulse: HeartPulse,
+  hexagon: Hexagon,
+  hourglass: Hourglass,
+  info: Info,
+  key: Key,
+  landmark: Landmark,
+  leaf: Leaf,
+  link: Link,
+  lock: Lock,
+  magnet: Magnet,
+  maximize: Maximize,
+  medal: Medal,
+  milestone: Milestone,
+  minimize: Minimize,
+  minus: Minus,
+  moon: Moon,
+  more: MoreHorizontal,
+  mousepointerclick: MousePointerClick,
+  mountain: Mountain,
+  move: Move,
+  music: Music,
+  orbit: Orbit,
+  package: Package,
+  pause: Pause,
+  play: Play,
+  plus: Plus,
+  rabbit: Rabbit,
+  refresh: RefreshCw,
+  rotate: RotateCcw,
+  scale: Scale,
+  scroll: Scroll,
+  scrolltext: ScrollText,
+  settings: Settings,
+  shield: Shield,
+  shieldcheck: ShieldCheck,
+  shieldhalf: ShieldHalf,
+  skull: Skull,
+  sparkles: Sparkles,
+  sprout: Sprout,
+  star: Star,
+  store: Store,
+  sun: Sun,
+  sword: Sword,
+  swords: Swords,
+  target: Target,
+  tent: Tent,
+  timer: Timer,
+  triangle: Triangle,
+  trianglealert: TriangleAlert,
+  trophy: Trophy,
+  turtle: Turtle,
+  users: Users,
+  vault: Vault,
+  volume: Volume2,
+  volumeoff: VolumeX,
+  wand: Wand,
+  wand2: Wand2,
+  warehouse: Warehouse,
+  wind: Wind,
+  wrench: Wrench,
+  x: X,
+  zap: Zap,
+};
+
+interface IconProps {
+  name: string;
+  size?: number;
+  strokeWidth?: number;
+  className?: string;
+  color?: string;
+}
+
+export function Icon({ name, size = 18, strokeWidth = 1.8, className, color }: IconProps) {
+  const Cmp = ICONS[name] ?? Sparkles;
+  return <Cmp size={size} strokeWidth={strokeWidth} className={className} color={color} aria-hidden="true" />;
+}
+
+export function roleIcon(role: string): string {
+  switch (role) {
+    case 'Tank': return 'shield';
+    case 'Ranged': return 'target';
+    case 'Heavy': return 'hammer';
+    default: return 'sword';
+  }
+}
