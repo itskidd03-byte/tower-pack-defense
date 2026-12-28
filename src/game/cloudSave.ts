@@ -72,9 +72,18 @@ export async function signIn(email: string, password: string): Promise<string | 
 
 export async function signUp(email: string, password: string): Promise<string | null> {
   if (!supabase) return 'Supabase is not configured.';
-  const { error } = await supabase.auth.signUp({ email, password });
+  const { data, error } = await supabase.auth.signUp({ email, password });
   if (error) return error.message;
-  return null;
+  if (data.session) {
+    // Auto-confirm is on: the new account is signed in right away.
+    const newId = data.session.user.id;
+    if (newId !== sessionUserId) {
+      sessionUserId = newId;
+      await pullCloudSave();
+    }
+    return null;
+  }
+  return 'Account created. Check your email to confirm, then sign in.';
 }
 
 export async function signOut(): Promise<void> {
