@@ -81,7 +81,7 @@ export async function signUp(email: string, password: string): Promise<string | 
       sessionUserId = newId;
       await pullCloudSave();
     }
-    return null;
+    return 'Account created. You are signed in.';
   }
   return 'Account created. Check your email to confirm, then sign in.';
 }
