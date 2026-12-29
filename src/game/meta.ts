@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { MetaState, MetaStats, PackType } from './types';
+import type { MetaState, MetaStats, PackType, RunLedger, RunUpgradeState, SavedRun, SavedRunPack, SavedRunSoldier, ShopDeal, TroopPackType } from './types';
 
 export const SAVE_KEY = 'tower-pack-defense-save-v1';
 export const SAVE_VERSION = 1;
@@ -27,6 +27,111 @@ export function defaultStats(): MetaStats {
   };
 }
 
+const VALID_PACK_TYPES: PackType[] = ['basic', 'advanced', 'magic', 'elite', 'relic'];
+const VALID_TROOP_PACKS: TroopPackType[] = ['basic', 'advanced', 'magic', 'elite'];
+
+function safeNum(v: unknown, fallback = 0, min = 0): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.max(min, v) : fallback;
+}
+
+function safeBySource(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (v && typeof v === 'object') {
+    for (const [key, n] of Object.entries(v as Record<string, unknown>)) {
+      if (typeof n === 'number' && Number.isFinite(n)) out[key] = Math.max(0, n);
+    }
+  }
+  return out;
+}
+
+function normalizeLedger(raw: unknown): RunLedger {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<RunLedger>;
+  return {
+    diamonds: safeNum(r.diamonds),
+    folium: safeNum(r.folium),
+    gold: safeNum(r.gold),
+    packs: safeNum(r.packs),
+    enemies: safeNum(r.enemies),
+    bosses: safeNum(r.bosses),
+    waves: safeNum(r.waves),
+    diamondBySource: safeBySource(r.diamondBySource),
+    foliumBySource: safeBySource(r.foliumBySource),
+    goldBySource: safeBySource(r.goldBySource),
+  };
+}
+
+/** Validate a saved run in progress. Returns null when the data is missing or invalid. */
+export function normalizeSavedRun(raw: unknown): SavedRun | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Partial<SavedRun>;
+  if (r.v !== 1) return null;
+  if (typeof r.waveIndex !== 'number' || !Number.isFinite(r.waveIndex) || r.waveIndex < 0) return null;
+  const upgradesRaw = (r.upgrades && typeof r.upgrades === 'object' ? r.upgrades : {}) as Partial<RunUpgradeState>;
+  const deals: ShopDeal[] = [];
+  if (Array.isArray(r.deals)) {
+    for (const d of r.deals) {
+      if (!d || typeof d !== 'object') continue;
+      const dd = d as Partial<ShopDeal>;
+      if (typeof dd.id !== 'number' || !Number.isFinite(dd.id)) continue;
+      if (typeof dd.packType !== 'string' || !VALID_PACK_TYPES.includes(dd.packType as PackType)) continue;
+      deals.push({
+        id: Math.max(0, Math.floor(dd.id)),
+        kind: 'pack',
+        packType: dd.packType as PackType,
+        discount: Math.min(1, safeNum(dd.discount)),
+        rarityBonus: safeNum(dd.rarityBonus),
+        sold: Boolean(dd.sold),
+      });
+    }
+  }
+  const soldiers: SavedRunSoldier[] = [];
+  if (Array.isArray(r.soldiers)) {
+    for (const s of r.soldiers) {
+      if (!s || typeof s !== 'object') continue;
+      const ss = s as Partial<SavedRunSoldier>;
+      if (typeof ss.troopId !== 'string' || !ss.troopId) continue;
+      soldiers.push({ troopId: ss.troopId, hp: safeNum(ss.hp, 1, 1) });
+    }
+  }
+  const packs: SavedRunPack[] = [];
+  if (Array.isArray(r.packs)) {
+    for (const p of r.packs) {
+      if (!p || typeof p !== 'object') continue;
+      const pp = p as Partial<SavedRunPack>;
+      if (typeof pp.type === 'string' && VALID_TROOP_PACKS.includes(pp.type as TroopPackType)) {
+        packs.push({ type: pp.type as TroopPackType });
+      }
+    }
+  }
+  return {
+    v: 1,
+    waveIndex: Math.floor(r.waveIndex),
+    runComplete: Boolean(r.runComplete),
+    elapsed: safeNum(r.elapsed),
+    gold: safeNum(r.gold),
+    goldStartAllowance: safeNum(r.goldStartAllowance, 3),
+    goldCarried: safeNum(r.goldCarried),
+    townHp: safeNum(r.townHp, 1, 1),
+    townMaxHp: safeNum(r.townMaxHp, 1, 1),
+    upgrades: {
+      fortify: Math.floor(safeNum(upgradesRaw.fortify)),
+      drill: Math.floor(safeNum(upgradesRaw.drill)),
+      rations: Math.floor(safeNum(upgradesRaw.rations)),
+    },
+    deals,
+    nextDealId: Math.max(1, Math.floor(safeNum(r.nextDealId, 1, 1))),
+    refreshCount: Math.floor(safeNum(r.refreshCount)),
+    ledger: normalizeLedger(r.ledger),
+    soldiers: soldiers.slice(0, 80),
+    packs: packs.slice(0, 40),
+    nextTimeDiamondAt: safeNum(r.nextTimeDiamondAt),
+    foliumKillAccum: safeNum(r.foliumKillAccum),
+    goldLootAccum: safeNum(r.goldLootAccum),
+    packsOpenedThisRun: Math.floor(safeNum(r.packsOpenedThisRun)),
+    runRewardGold: Math.floor(safeNum(r.runRewardGold)),
+  };
+}
+
 export function createDefaultMeta(): MetaState {
   return {
     version: SAVE_VERSION,
@@ -46,6 +151,7 @@ export function createDefaultMeta(): MetaState {
     stats: defaultStats(),
     settings: { sound: true, music: true },
     milestonesClaimed: [],
+    activeRun: null,
   };
 }
 
@@ -75,6 +181,7 @@ export function normalizeMeta(raw: unknown): MetaState {
     stats,
     settings: { ...base.settings, ...(r.settings ?? {}) },
     milestonesClaimed: Array.isArray(r.milestonesClaimed) ? [...r.milestonesClaimed] : [],
+    activeRun: normalizeSavedRun(r.activeRun),
   };
 }
 
@@ -94,7 +201,8 @@ let saveTimer: number | null = null;
 export function saveMetaNow(meta: MetaState): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(SAVE_KEY, JSON.stringify(meta));
+    // savedAt lets cloud save tell which copy is newer.
+    window.localStorage.setItem(SAVE_KEY, JSON.stringify({ ...meta, savedAt: Date.now() }));
   } catch {
     // Storage can be unavailable in private mode. The game keeps running in memory.
   }

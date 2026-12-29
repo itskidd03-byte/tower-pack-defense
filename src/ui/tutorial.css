@@ -1,0 +1,144 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   First-run tutorial overlay
+   ───────────────────────────────────────────────────────────────────────────── */
+
+.tut-overlay {
+  position: fixed; inset: 0; z-index: 80;
+  display: flex; align-items: center; justify-content: center;
+  padding: 14px;
+  padding-top: max(14px, env(safe-area-inset-top));
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 40%, rgba(22, 28, 52, 0.72), rgba(3, 5, 12, 0.92));
+  backdrop-filter: blur(6px);
+  animation: fade-in 0.22s ease both;
+}
+
+.tut-card {
+  --tut-color: #e8bf7a;
+  position: relative;
+  width: min(480px, 100%);
+  max-height: calc(100dvh - 20px);
+  margin: auto;
+  padding: 20px 20px 16px;
+  border-radius: 22px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  color: var(--ink);
+  text-align: center;
+  background: linear-gradient(170deg, rgba(28, 32, 56, 0.98), rgba(9, 12, 24, 0.98));
+  border: 1px solid var(--tut-color);
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.7), 0 0 60px -22px var(--tut-color);
+  animation: reveal-pop 0.42s cubic-bezier(0.16, 0.9, 0.3, 1.04) both;
+}
+
+.tut-card::before {
+  content: '';
+  position: absolute; top: 0; left: 14%; right: 14%; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 220, 150, 0.6), transparent);
+  pointer-events: none;
+}
+
+.tut-skip {
+  position: absolute; top: 10px; right: 12px;
+  padding: 4px 8px; border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: #c4cde0;
+  font: 600 10.5px/1 var(--font-body);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.tut-skip:hover { color: #fff3dd; border-color: rgba(240, 205, 140, 0.5); }
+
+.tut-head {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  margin-bottom: 8px;
+}
+
+.tut-emblem {
+  display: grid; place-items: center;
+  width: 60px; height: 60px; border-radius: 18px;
+  color: #231505;
+  background: linear-gradient(180deg, #ffe7ae, #dba94f);
+  border: 2px solid #fff1cb;
+  box-shadow: 0 0 0 5px rgba(255, 220, 150, 0.1), 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+
+.tut-kicker {
+  font: 600 10px/1.2 var(--font-display);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #e6be7c;
+}
+
+.tut-title {
+  margin-bottom: 8px;
+  font: 800 clamp(21px, 4.4vw, 28px)/1.12 var(--font-display);
+  letter-spacing: 0.02em;
+  color: #fff2db;
+}
+
+.tut-body {
+  max-width: 400px;
+  margin: 0 auto 14px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #cdd5e6;
+}
+
+.tut-dots {
+  display: flex; justify-content: center; gap: 7px;
+  margin-bottom: 14px;
+}
+.tut-dots span {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: background 0.2s, transform 0.2s;
+}
+.tut-dots span.on {
+  background: var(--tut-color);
+  border-color: #fff3d6;
+  transform: scale(1.2);
+}
+
+.tut-actions {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  flex-wrap: wrap;
+}
+.tut-nav { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+
+.btn.tut-btn {
+  padding: 10px 14px;
+  border-radius: 12px;
+  font: 700 12.5px/1 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.btn.tut-btn:disabled { opacity: 0.35; }
+
+/* Short screens: phones in landscape, small split windows. */
+@media (max-height: 480px) {
+  .tut-card { width: min(560px, 100%); padding: 12px 16px 12px; border-radius: 18px; }
+  .tut-skip { top: 7px; right: 10px; }
+  .tut-head { flex-direction: row; justify-content: center; gap: 10px; margin-bottom: 4px; }
+  .tut-emblem { width: 40px; height: 40px; border-radius: 12px; }
+  .tut-emblem svg { width: 20px; height: 20px; }
+  .tut-title { margin-bottom: 4px; font-size: 20px; }
+  .tut-body { margin-bottom: 8px; font-size: 12.5px; line-height: 1.45; }
+  .tut-dots { margin-bottom: 8px; }
+  .btn.tut-btn { padding: 8px 12px; font-size: 11.5px; }
+}
+
+@media (max-width: 420px) {
+  .tut-card { padding: 18px 14px 14px; }
+  .tut-actions { justify-content: center; }
+  .tut-nav { margin-left: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tut-overlay, .tut-card { animation: none; }
+}

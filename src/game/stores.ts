@@ -88,6 +88,8 @@ interface UiStore {
   toasts: ToastItem[];
   missionPopup: MissionPopup | null;
   prestigeResult: PrestigeResult | null;
+  tutorialOpen: boolean;
+  setTutorialOpen: (open: boolean) => void;
   openPanel: (panel: PanelId) => void;
   closePanel: () => void;
   openReveal: (reveal: RevealState) => void;
@@ -109,6 +111,8 @@ export const useUiStore = create<UiStore>()((set, get) => ({
   toasts: [],
   missionPopup: null,
   prestigeResult: null,
+  tutorialOpen: false,
+  setTutorialOpen: (tutorialOpen) => set({ tutorialOpen }),
   openPanel: (panel) => set({ panel }),
   closePanel: () => set({ panel: null }),
   openReveal: (reveal) => set({ reveal }),
@@ -135,7 +139,7 @@ export const useUiStore = create<UiStore>()((set, get) => ({
   resetUi: () => {
     for (const timer of toastTimers.values()) window.clearTimeout(timer);
     toastTimers.clear();
-    set({ panel: null, reveal: null, toasts: [], missionPopup: null, prestigeResult: null });
+    set({ panel: null, reveal: null, toasts: [], missionPopup: null, prestigeResult: null, tutorialOpen: false });
   },
 }));
 

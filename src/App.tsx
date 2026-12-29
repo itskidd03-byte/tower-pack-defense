@@ -6,6 +6,7 @@ import { BossBar, MissionTracker, TopHud, WaveBanner } from './ui/Hud';
 import { BottomDock } from './ui/BottomDock';
 import { PanelHost } from './ui/PanelHost';
 import { ModalHost, ToastStack } from './ui/Modals';
+import { Tutorial } from './ui/Tutorial';
 import { Icon } from './ui/Icon';
 
 export function App() {
@@ -65,6 +66,7 @@ export function App() {
       <BottomDock />
       <PanelHost />
       <ModalHost />
+      <Tutorial />
       <ToastStack />
 
       {fatal && (

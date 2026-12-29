@@ -620,6 +620,40 @@ export interface MetaStats {
   bestOvertime: number;
 }
 
+export interface SavedRunSoldier {
+  troopId: string;
+  hp: number;
+}
+
+export interface SavedRunPack {
+  type: TroopPackType;
+}
+
+/** Plain-data snapshot of a run in progress, saved inside MetaState so cloud save carries it. */
+export interface SavedRun {
+  v: 1;
+  waveIndex: number;
+  runComplete: boolean;
+  elapsed: number;
+  gold: number;
+  goldStartAllowance: number;
+  goldCarried: number;
+  townHp: number;
+  townMaxHp: number;
+  upgrades: RunUpgradeState;
+  deals: ShopDeal[];
+  nextDealId: number;
+  refreshCount: number;
+  ledger: RunLedger;
+  soldiers: SavedRunSoldier[];
+  packs: SavedRunPack[];
+  nextTimeDiamondAt: number;
+  foliumKillAccum: number;
+  goldLootAccum: number;
+  packsOpenedThisRun: number;
+  runRewardGold: number;
+}
+
 export interface MetaState {
   version: number;
   diamonds: number;
@@ -639,6 +673,8 @@ export interface MetaState {
   stats: MetaStats;
   settings: MetaSettings;
   milestonesClaimed: string[];
+  /** Run in progress, restored after a reload. Null when no run is active. */
+  activeRun?: SavedRun | null;
 }
 
 export interface PlayerPower {

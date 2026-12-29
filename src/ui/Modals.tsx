@@ -4,8 +4,9 @@ import { RELIC_BY_ID, RELIC_CATEGORIES } from '../game/data/relics';
 import { TROOP_BY_ID } from '../game/data/troops';
 import {
   PACK_META, RARITY_META,
-  type BonusKey, type MissionPopup, type PrestigeResult, type RevealState, type RunSummary,
+  type BonusKey, type MetaState, type MissionPopup, type PrestigeResult, type RevealState, type RunSummary,
 } from '../game/types';
+import { useCloudStore, resolveConflict, type CloudConflict } from '../game/cloudSave';
 import { game } from '../game/engine/instance';
 import { PackArt } from './PackArt';
 import { TroopPreview } from './TroopPreview';
@@ -378,6 +379,56 @@ function MissionPopupCard({ popup }: { popup: MissionPopup }) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Cloud save conflict: which copy to keep?
+// ─────────────────────────────────────────────────────────────────────────────
+
+function SaveSummary({ meta }: { meta: MetaState }) {
+  const run = meta.activeRun;
+  return (
+    <ul className="cc-stats">
+      <li><span>Diamonds</span><b>{Math.floor(meta.diamonds)}</b></li>
+      <li><span>Folium</span><b>{Math.floor(meta.folium)}</b></li>
+      <li><span>Prestige</span><b>{meta.prestige}</b></li>
+      <li><span>Oaths sworn</span><b>{Object.keys(meta.skillNodes ?? {}).length}</b></li>
+      <li><span>Cards found</span><b>{meta.discoveredTroops.length}</b></li>
+      <li><span>Enemy forms</span><b>{meta.discoveredEnemies.length}</b></li>
+      <li><span>Relics</span><b>{meta.ownedRelics.length}</b></li>
+      <li><span>Run</span><b>{run ? `Wave ${run.waveIndex + 1} in progress` : 'No run'}</b></li>
+    </ul>
+  );
+}
+
+function CloudConflictModal({ conflict }: { conflict: CloudConflict }) {
+  return (
+    <div className="modal-overlay cc-overlay" role="dialog" aria-modal="true" aria-label="Choose which save to keep">
+      <div className="cloud-conflict-card">
+        <div className="cc-crest"><Icon name="refresh" size={26} /></div>
+        <div className="cc-kicker">Cloud save</div>
+        <h2 className="cc-title">Two saves found</h2>
+        <p className="cc-sub">
+          This device and your account both have progress. Choose the save to keep. The other one is replaced.
+        </p>
+        <div className="cc-grid">
+          <button type="button" className="cc-option" onClick={() => resolveConflict('cloud')}>
+            <span className="cc-tag">Cloud save</span>
+            <b>Use the cloud save</b>
+            <SaveSummary meta={conflict.cloud} />
+          </button>
+          <button type="button" className="cc-option local" onClick={() => resolveConflict('local')}>
+            <span className="cc-tag">This device</span>
+            <b>Keep this device’s save</b>
+            <SaveSummary meta={conflict.local} />
+          </button>
+        </div>
+        <div className="cc-foot">
+          The save you pick replaces the other one. If you played on another device last, pick the cloud save.
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Toasts
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -405,12 +456,14 @@ export function ModalHost() {
   const prestigeResult = useUiStore((s) => s.prestigeResult);
   const missionPopup = useUiStore((s) => s.missionPopup);
   const summary = useRunStore((s) => s.summary);
+  const conflict = useCloudStore((s) => s.conflict);
   return (
     <>
       {summary && <RunSummaryModal summary={summary} />}
       {reveal && <RevealModal reveal={reveal} />}
       {prestigeResult && <PrestigeCelebration result={prestigeResult} />}
       {!summary && !reveal && !prestigeResult && missionPopup && <MissionPopupCard popup={missionPopup} />}
+      {conflict && <CloudConflictModal conflict={conflict} />}
     </>
   );
 }

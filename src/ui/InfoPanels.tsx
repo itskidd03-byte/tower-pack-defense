@@ -3,9 +3,21 @@ import { useMetaStore, useRunStore } from '../game/stores';
 import { computePower } from '../game/derived';
 import { BONUS_KEYS, formatBonusLine, type BonusKey } from '../game/types';
 import { game } from '../game/engine/instance';
-import { isSignedIn, signIn, signUp, signOut, isSupabaseConfigured } from '../game/cloudSave';
+import {
+  MIN_PASSWORD_LENGTH,
+  isSupabaseConfigured,
+  resetPassword,
+  signIn,
+  signOut,
+  signUp,
+  updatePassword,
+  deleteAccount,
+  useCloudStore,
+  type CloudStatus,
+} from '../game/cloudSave';
 import { Panel } from './Panel';
 import { Icon } from './Icon';
+import './cloud.css';
 
 const SOURCE_LABELS: Record<string, string> = {
   time: 'Time survived',
@@ -74,6 +86,10 @@ function Breakdown({ title, icon, tone, total, sub, bySource }: BreakdownProps) 
     </section>
   );
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Ledger
+// ─────────────────────────────────────────────────────────────────────────────
 
 export function LedgerPanel() {
   const hud = useRunStore();
@@ -185,6 +201,19 @@ export function LedgerPanel() {
   );
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Settings
+// ─────────────────────────────────────────────────────────────────────────────
+
+function CloudStatusLine({ status, lastError }: { status: CloudStatus; lastError: string | null }) {
+  if (status === 'saved') return <div className="save-line"><Icon name="check" size={15} /><span>Saved to the cloud.</span></div>;
+  if (status === 'saving') return <div className="save-line"><Icon name="refresh" size={15} /><span>Saving to the cloud…</span></div>;
+  if (status === 'offline') return <div className="save-line warn"><Icon name="info" size={15} /><span>{lastError ?? 'Offline. Changes are kept on this device and sync when the network returns.'}</span></div>;
+  if (status === 'error') return <div className="save-line warn"><Icon name="trianglealert" size={15} /><span>{lastError ?? 'Cloud save failed. Retrying…'}</span></div>;
+  if (status === 'conflict') return <div className="save-line warn"><Icon name="trianglealert" size={15} /><span>Two saves found. Choose the save to keep.</span></div>;
+  return null;
+}
+
 export function SettingsPanel() {
   const meta = useMetaStore();
   const [confirmReset, setConfirmReset] = useState(false);
@@ -192,7 +221,60 @@ export function SettingsPanel() {
   const [password, setPassword] = useState('');
   const [authMsg, setAuthMsg] = useState('');
   const [busy, setBusy] = useState(false);
-  const signedIn = isSignedIn();
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const cloud = useCloudStore();
+  const signedIn = cloud.signedIn;
+
+  const handleSignIn = async (): Promise<void> => {
+    setBusy(true);
+    const message = await signIn(email, password);
+    setBusy(false);
+    if (message) {
+      setAuthMsg(message);
+      return;
+    }
+    setPassword('');
+    setAuthMsg('Signed in.');
+  };
+  const handleSignUp = async (): Promise<void> => {
+    setBusy(true);
+    const message = await signUp(email, password);
+    setBusy(false);
+    setAuthMsg(message ?? 'Account created. You are signed in.');
+    if (!message) setPassword('');
+  };
+  const handleReset = async (): Promise<void> => {
+    setBusy(true);
+    const message = await resetPassword(email);
+    setBusy(false);
+    setAuthMsg(message ?? 'If an account exists for that email, a reset link is on its way. Open the link to set a new password.');
+  };
+  const handleUpdatePassword = async (): Promise<void> => {
+    setBusy(true);
+    const message = await updatePassword(newPassword, confirmPassword);
+    setBusy(false);
+    if (message?.startsWith('Password updated')) {
+      setNewPassword('');
+      setConfirmPassword('');
+    }
+    setAuthMsg(message ?? 'Password updated. You are signed in.');
+  };
+  const handleSignOut = async (): Promise<void> => {
+    setBusy(true);
+    await signOut();
+    setBusy(false);
+    setDeleteConfirm(false);
+    setAuthMsg('Signed out.');
+  };
+  const handleDeleteAccount = async (): Promise<void> => {
+    setBusy(true);
+    const error = await deleteAccount();
+    setBusy(false);
+    setDeleteConfirm(false);
+    setAuthMsg(error ?? 'Account and cloud save deleted.');
+  };
 
   return (
     <Panel
@@ -265,20 +347,76 @@ export function SettingsPanel() {
             <div className="save-line warn"><Icon name="info" size={15} /><span>Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.</span></div>
           </div>
         ) : (
-          <div className="save-box">
+          <div className="account-box">
+            {signedIn && cloud.recovery && (
+              <div className="account-recovery">
+                <div className="save-line"><Icon name="key" size={15} /><span><b>Set a new password.</b> Enter the new password for your account.</span></div>
+                <input
+                  type="password"
+                  className="account-input"
+                  placeholder={`New password (at least ${MIN_PASSWORD_LENGTH} characters)`}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                />
+                <input
+                  type="password"
+                  className="account-input"
+                  placeholder="Repeat the new password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                />
+                <div className="account-row">
+                  <button type="button" className="account-btn primary" disabled={busy} onClick={handleUpdatePassword}>Update password</button>
+                </div>
+              </div>
+            )}
             {signedIn ? (
               <>
-                <div className="save-line"><Icon name="check" size={15} /><span>Signed in. Progress syncs to the cloud.</span></div>
-                <button type="button" className="action-btn" onClick={async () => { setBusy(true); await signOut(); setAuthMsg('Signed out.'); setBusy(false); }} disabled={busy}>Sign out</button>
+                <div className="save-line"><Icon name="check" size={15} /><span><b>Signed in</b>{cloud.email ? ` as ${cloud.email}` : ''}. Progress syncs to the cloud.</span></div>
+                {!cloud.recovery && <CloudStatusLine status={cloud.status} lastError={cloud.lastError} />}
+                <div className="account-row">
+                  <button type="button" className="account-btn" onClick={handleSignOut} disabled={busy}>Sign out</button>
+                  {!deleteConfirm && (
+                    <button type="button" className="account-btn danger" onClick={() => setDeleteConfirm(true)} disabled={busy}>Delete account…</button>
+                  )}
+                </div>
+                {deleteConfirm && (
+                  <div className="confirm-box compact">
+                    <h5><Icon name="trianglealert" size={16} /> Delete your account?</h5>
+                    <p>This deletes your account and your cloud save. Progress on this device stays. This cannot be undone.</p>
+                    <div className="confirm-actions">
+                      <button type="button" className="btn danger" onClick={handleDeleteAccount} disabled={busy}>Yes, delete my account</button>
+                      <button type="button" className="btn ghost" onClick={() => setDeleteConfirm(false)} disabled={busy}>Cancel</button>
+                    </div>
+                  </div>
+                )}
               </>
             ) : (
               <>
-                <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: '100%', marginBottom: 6 }} />
-                <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} style={{ width: '100%', marginBottom: 6 }} />
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button type="button" className="action-btn" disabled={busy} onClick={async () => { setBusy(true); setAuthMsg(await signIn(email, password) ?? 'Signed in.'); setBusy(false); }}>Sign in</button>
-                  <button type="button" className="action-btn" disabled={busy} onClick={async () => { setBusy(true); setAuthMsg(await signUp(email, password) ?? 'Account created. Check your email.'); setBusy(false); }}>Sign up</button>
+                <input
+                  type="email"
+                  className="account-input"
+                  placeholder="Email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+                <input
+                  type="password"
+                  className="account-input"
+                  placeholder={`Password (at least ${MIN_PASSWORD_LENGTH} characters for sign up)`}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <div className="account-row">
+                  <button type="button" className="account-btn primary" disabled={busy} onClick={handleSignIn}>Sign in</button>
+                  <button type="button" className="account-btn" disabled={busy} onClick={handleSignUp}>Sign up</button>
                 </div>
+                <button type="button" className="account-link" disabled={busy} onClick={handleReset}>Forgot password?</button>
+                <div className="account-hint">Sign up needs at least {MIN_PASSWORD_LENGTH} characters. Signing in from a new device keeps your cloud save.</div>
               </>
             )}
             {authMsg && <div className="save-line"><Icon name="info" size={15} /><span>{authMsg}</span></div>}
@@ -294,8 +432,8 @@ export function SettingsPanel() {
           </div>
         </div>
         <div className="save-box">
-          <div className="save-line"><Icon name="check" size={15} /><span>Every oath, Folium upgrade, relic, card, and record saves automatically to this browser.</span></div>
-          <div className="save-line warn"><Icon name="info" size={15} /><span>A run in progress (wave, army, gold, packs) lasts until the tab closes or you Prestige or start a new run. Permanent progress is always kept.</span></div>
+          <div className="save-line"><Icon name="check" size={15} /><span>Every oath, Folium upgrade, relic, card, and record saves automatically to this browser. Sign in above to sync to the cloud.</span></div>
+          <div className="save-line warn"><Icon name="info" size={15} /><span>A run in progress saves every few seconds and resumes at the start of its current wave when you come back. The boss fight starts again. Permanent progress is always kept.</span></div>
         </div>
         {!confirmReset ? (
           <button type="button" className="btn ghost sm danger-btn" onClick={() => setConfirmReset(true)}>

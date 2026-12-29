@@ -13,6 +13,9 @@ import type {
   RunLedger,
   RunSummary,
   RunUpgradeState,
+  SavedRun,
+  SavedRunPack,
+  SavedRunSoldier,
   ShopDeal,
   SkillNodeDef,
   SpawnerHud,
@@ -21,8 +24,9 @@ import type {
 } from '../types';
 import { PACK_META, RARITY_META } from '../types';
 import { computePower, rarityWeightsForPack, relicRarityWeights, rollWeighted } from '../derived';
-import { useMetaStore, resetMeta, createDefaultMeta } from '../meta';
+import { useMetaStore, resetMeta, createDefaultMeta, normalizeSavedRun, saveMetaNow } from '../meta';
 import { emptyLedger, initialRunHud, pushToast, useRunStore, useUiStore } from '../stores';
+import { useCloudStore } from '../cloudSave';
 import { FOLIUM_TROOP_BY_BASE, TROOPS, TROOP_BY_ID, troopUnlocked } from '../data/troops';
 import { RELICS, RELIC_BY_ID } from '../data/relics';
 import { FOLIUM_UPGRADE_BY_ID, foliumUpgradeCost } from '../data/folium';
@@ -97,7 +101,7 @@ const WAVE_DURATION = 60;
 const TIME_DIAMOND_INTERVAL = 15;
 const TIME_DIAMOND_AMOUNT = 2;
 const FORTIFY_HP = 60;
-const BOSS_GOLD: Record<string, number> = { bone_tyrant: 3, ember_warlord: 4, dread_colossus: 5 };
+const BOSS_GOLD: Record<string, number> = { bone_tyrant: 3, ember_warlord: 4, dread_colossus: 5, frost_sovereign: 6 };
 const ROLE_KEYS: Record<Role, BonusKey> = {
   Warrior: 'dmgWarrior',
   Tank: 'dmgTank',
@@ -464,6 +468,7 @@ export class GameEngine {
   private publishTimer = 0;
   private hoverTimer = 0;
   private timeSaveAccum = 0;
+  private runSaveTimer = 5;
   private tmpVec = new THREE.Vector3();
   private shake = 0;
   private hitFlash = 0;
@@ -484,6 +489,10 @@ export class GameEngine {
   private boundPointerUp = (e: PointerEvent): void => this.onPointerUp(e);
   private boundPointerMove = (e: PointerEvent): void => this.onPointerMove(e);
   private boundPointerCancel = (): void => { this.pointerDown = null; };
+  private boundSaveRunNow = (): void => { this.saveRunSnapshot(true); };
+  private boundSaveRunHidden = (): void => {
+    if (document.visibilityState === 'hidden') this.saveRunSnapshot(true);
+  };
 
   constructor() {
     this.power = computePower(useMetaStore.getState());
@@ -544,6 +553,9 @@ export class GameEngine {
 
     window.addEventListener('resize', this.resizeHandler);
     window.addEventListener('orientationchange', this.resizeHandler);
+    window.addEventListener('pagehide', this.boundSaveRunNow);
+    window.addEventListener('beforeunload', this.boundSaveRunNow);
+    document.addEventListener('visibilitychange', this.boundSaveRunHidden);
     canvas.addEventListener('pointerdown', this.boundPointerDown);
     canvas.addEventListener('pointerup', this.boundPointerUp);
     canvas.addEventListener('pointermove', this.boundPointerMove);
@@ -551,7 +563,7 @@ export class GameEngine {
 
     // Unlock any auto nodes saved from an earlier session without popups.
     this.checkAutoUnlocks('init', true);
-    this.startNewRun();
+    this.restoreOrStartRun();
 
     this.lastFrame = performance.now();
     const loop = (now: number): void => {
@@ -565,10 +577,14 @@ export class GameEngine {
   }
 
   unmount(): void {
+    this.saveRunSnapshot(true);
     this.mounted = false;
     cancelAnimationFrame(this.raf);
     window.removeEventListener('resize', this.resizeHandler);
     window.removeEventListener('orientationchange', this.resizeHandler);
+    window.removeEventListener('pagehide', this.boundSaveRunNow);
+    window.removeEventListener('beforeunload', this.boundSaveRunNow);
+    document.removeEventListener('visibilitychange', this.boundSaveRunHidden);
     if (this.canvas) {
       this.canvas.removeEventListener('pointerdown', this.boundPointerDown);
       this.canvas.removeEventListener('pointerup', this.boundPointerUp);
@@ -1079,7 +1095,7 @@ export class GameEngine {
     return pack;
   }
 
-  private landPack(pack: PackEntity): void {
+  private landPack(pack: PackEntity, silent = false): void {
     pack.state = 'landed';
     pack.x = pack.tx;
     pack.z = pack.tz;
@@ -1094,7 +1110,7 @@ export class GameEngine {
     }
     audio.play('land');
     pack.marker.classList.add('landed');
-    if (!this.power.autoOpen) {
+    if (!this.power.autoOpen && !silent) {
       pushToast({
         title: `${PACK_META[pack.type].label} landed`,
         message: 'Tap the pack on the field to open it.',
@@ -1189,6 +1205,7 @@ export class GameEngine {
       audio.play(def.rarity === 'folium' || def.rarity === 'legendary' ? 'openLegendary' : def.rarity === 'rare' ? 'openRare' : 'open');
     }
 
+    this.saveRunSnapshot();
     this.publishHud(true);
 
     if (!auto) {
@@ -1362,6 +1379,7 @@ export class GameEngine {
       this.updateMeta((m) => { m.relicPacks += 1; });
       audio.play('buy');
       pushToast({ title: 'Relic Pack stored', message: 'Open it from the Relic Vault tab.', tone: 'epic', icon: 'vault' });
+      this.saveRunSnapshot();
       this.publishHud(true);
       return true;
     }
@@ -1391,6 +1409,7 @@ export class GameEngine {
     this.spawnPack(type, 'shop', extraRarity);
     audio.play('buy');
     if (deal) pushToast({ title: 'Deal claimed', message: `A discounted ${PACK_META[type].label} is on its way.`, tone: 'gold', icon: 'coins' });
+    this.saveRunSnapshot();
     this.publishHud(true);
     return true;
   }
@@ -1412,6 +1431,7 @@ export class GameEngine {
     this.run.refreshCount += 1;
     this.run.deals = this.generateDeals();
     audio.play('buy');
+    this.saveRunSnapshot();
     this.publishHud(true);
     return true;
   }
@@ -1445,6 +1465,7 @@ export class GameEngine {
       if (this.particles) this.particles.burst(0, 1.3, 4.6, '#8fe7b0', 16, { speed: 2.2, life: 0.7, size: 0.4 });
     }
     audio.play('buy');
+    this.saveRunSnapshot();
     this.publishHud(true);
     return true;
   }
@@ -1640,7 +1661,7 @@ export class GameEngine {
       magic: { nextAt: 5.0 },
       elite: { nextAt: 5.8 },
     };
-    this.updateMeta((m) => { m.stats.totalRunsPlayed += 1; });
+    this.updateMeta((m) => { m.stats.totalRunsPlayed += 1; m.activeRun = null; });
     this.refreshWorldState(true);
     // Greyhaven always fields a small standing watch so the first seconds of a
     // run are never lost while the player is still reading the field. Oathbound
@@ -1659,6 +1680,151 @@ export class GameEngine {
         icon: 'coins',
       });
     }
+    this.runSaveTimer = 5;
+    this.saveRunSnapshot();
+    this.publishHud(true);
+  }
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // Run in progress: save and restore
+  // ───────────────────────────────────────────────────────────────────────────
+
+  private buildRunSnapshot(): SavedRun | null {
+    const r = this.run;
+    if (!r.active || r.summary || !this.mounted) return null;
+    const soldiers: SavedRunSoldier[] = [];
+    for (const s of this.soldiers) {
+      if (s.alive) soldiers.push({ troopId: s.def.id, hp: Math.max(1, s.hp) });
+    }
+    const packs: SavedRunPack[] = [];
+    for (const p of this.packs) {
+      if (p.state === 'landed') packs.push({ type: p.type });
+    }
+    return {
+      v: 1,
+      waveIndex: Math.max(0, Math.floor(r.waveIndex)),
+      runComplete: r.runComplete,
+      elapsed: Math.max(0, r.elapsed),
+      gold: Math.max(0, r.gold),
+      goldStartAllowance: Math.max(0, r.goldStartAllowance),
+      goldCarried: Math.max(0, r.goldCarried),
+      townHp: clamp(r.townHp, 1, Math.max(1, r.townMaxHp)),
+      townMaxHp: Math.max(1, r.townMaxHp),
+      upgrades: { ...r.upgrades },
+      deals: r.deals.map((d) => ({ ...d })),
+      nextDealId: r.nextDealId,
+      refreshCount: r.refreshCount,
+      ledger: {
+        ...r.ledger,
+        diamondBySource: { ...r.ledger.diamondBySource },
+        foliumBySource: { ...r.ledger.foliumBySource },
+        goldBySource: { ...r.ledger.goldBySource },
+      },
+      soldiers,
+      packs,
+      nextTimeDiamondAt: r.nextTimeDiamondAt,
+      foliumKillAccum: r.foliumKillAccum,
+      goldLootAccum: r.goldLootAccum,
+      packsOpenedThisRun: r.packsOpenedThisRun,
+      runRewardGold: r.runRewardGold,
+    };
+  }
+
+  /** Save the run in progress into the meta save. Immediate also writes localStorage at once. */
+  saveRunSnapshot(immediate = false): void {
+    const snapshot = this.buildRunSnapshot();
+    const current = useMetaStore.getState().activeRun ?? null;
+    if (snapshot === null && current === null) return;
+    this.updateMeta((m) => { m.activeRun = snapshot; });
+    if (immediate) saveMetaNow(useMetaStore.getState());
+  }
+
+  private restoreOrStartRun(): void {
+    const saved = normalizeSavedRun(useMetaStore.getState().activeRun);
+    if (saved) {
+      this.restoreRun(saved);
+    } else {
+      this.startNewRun();
+    }
+  }
+
+  private restoreRun(saved: SavedRun): void {
+    const meta = useMetaStore.getState();
+    this.power = computePower(meta);
+    this.clearActors();
+    this.clearPacks();
+    this.clearProjectiles();
+    this.dying = [];
+    this.missionQueue = [];
+    this.tapCooldownTimer = 0;
+    this.run = createEngineRun();
+    const r = this.run;
+    r.active = true;
+    r.waveIndex = Math.max(0, Math.floor(saved.waveIndex));
+    r.pendingWaveIndex = r.waveIndex;
+    r.wavePhase = 'spawning';
+    r.waveTime = 0;
+    r.waveDuration = WAVE_DURATION;
+    r.bossSpawned = false;
+    r.boss = null;
+    r.elapsed = Math.max(0, saved.elapsed);
+    r.nextTimeDiamondAt = Math.max(r.elapsed + 1, saved.nextTimeDiamondAt);
+    r.gold = Math.max(0, saved.gold);
+    r.goldStartAllowance = Math.max(0, saved.goldStartAllowance);
+    r.goldCarried = Math.max(0, saved.goldCarried);
+    r.townMaxHp = Math.max(1, saved.townMaxHp);
+    r.townHp = clamp(saved.townHp, 1, r.townMaxHp);
+    r.upgrades = { ...r.upgrades, ...saved.upgrades };
+    r.deals = saved.deals.map((d) => ({ ...d }));
+    r.nextDealId = Math.max(1, saved.nextDealId, ...r.deals.map((d) => d.id + 1));
+    r.refreshCount = saved.refreshCount;
+    r.ledger = {
+      ...saved.ledger,
+      diamondBySource: { ...saved.ledger.diamondBySource },
+      foliumBySource: { ...saved.ledger.foliumBySource },
+      goldBySource: { ...saved.ledger.goldBySource },
+    };
+    r.runComplete = saved.runComplete;
+    r.runRewardGold = saved.runRewardGold;
+    r.foliumKillAccum = saved.foliumKillAccum;
+    r.goldLootAccum = saved.goldLootAccum;
+    r.packsOpenedThisRun = saved.packsOpenedThisRun;
+    r.summary = null;
+    r.banner = null;
+    r.bannerTimer = 0;
+    r.spawners = {
+      basic: { nextAt: r.elapsed + 2.2 },
+      advanced: { nextAt: r.elapsed + 4.2 },
+      magic: { nextAt: r.elapsed + 5.0 },
+      elite: { nextAt: r.elapsed + 5.8 },
+    };
+    this.refreshWorldState(true);
+
+    const restored: Array<{ unit: SoldierUnit; hp: number }> = [];
+    for (const s of saved.soldiers) {
+      const def = TROOP_BY_ID[s.troopId];
+      if (!def) continue;
+      const unit = this.spawnSoldier(def, true);
+      unit.spawnAnim = 1;
+      restored.push({ unit, hp: s.hp });
+    }
+    for (const { unit, hp } of restored) unit.hp = clamp(hp, 1, unit.maxHp);
+
+    for (const p of saved.packs) {
+      const pack = this.spawnPack(p.type, STRUCTURE_BY_PACK[p.type]);
+      if (pack) this.landPack(pack, true);
+    }
+
+    this.startWave(r.waveIndex, true);
+    this.run.nextTimeDiamondAt = Math.max(this.run.elapsed + 1, saved.nextTimeDiamondAt);
+    this.runSaveTimer = 5;
+    this.saveRunSnapshot();
+    pushToast({
+      title: 'Run restored',
+      message: `${waveDisplayLabel(r.waveIndex)} continues from the start of the wave.`,
+      tone: 'info',
+      icon: 'rotate',
+    });
     this.publishHud(true);
   }
 
@@ -1708,7 +1874,7 @@ export class GameEngine {
     this.run.bannerTimer = seconds;
   }
 
-  private startWave(index: number): void {
+  private startWave(index: number, skipSave = false): void {
     const r = this.run;
     const meta = useMetaStore.getState();
     r.waveIndex = index;
@@ -1726,6 +1892,7 @@ export class GameEngine {
     const kicker = index < 3 ? 'DEFEND GREYHAVEN' : 'OVERTIME';
     const shortBoss = boss.name;
     this.setBanner(kicker, waveBannerTitle(index), `Hold the town for 60 seconds · then defeat ${shortBoss}`, index >= 3 ? 'overtime' : 'wave', 3.3);
+    if (!skipSave) this.saveRunSnapshot();
     this.publishHud(true);
   }
 
@@ -2159,7 +2326,7 @@ export class GameEngine {
       return true;
     }
     if (ab.type === 'bombard') {
-      const style: ProjectileStyle = e.def.id === 'dread_colossus' ? 'boulder' : 'enemy_fire';
+      const style: ProjectileStyle = e.def.id === 'dread_colossus' ? 'boulder' : e.def.id === 'frost_sovereign' ? 'enemy_orb' : 'enemy_fire';
       const dmg = e.damage * ab.mult * (e.enraged ? 1.08 : 1);
       this.fireEnemyAtTown(e, style, dmg, ab.splashRadius * 0.8, 0.45, true, 1.35, 4.6);
       this.run.bossNotice = `${ab.name}!`;
@@ -2591,6 +2758,8 @@ export class GameEngine {
     const graveText = graveGain > 0 ? `+${graveGain} graveyard diamond${graveGain > 1 ? 's' : ''} · ` : '';
     this.setBanner(`${waveBannerTitle(cleared).toUpperCase()} CLEARED`, 'The town holds', `${graveText}+${dia.toFixed(1)} diamonds · +${Math.round(gold)} gold · +${fol.toFixed(1)} Folium`, 'clear', 3.0);
     this.checkAutoUnlocks('wave');
+    this.runSaveTimer = 5;
+    this.saveRunSnapshot();
     this.publishHud(true);
   }
 
@@ -2602,6 +2771,7 @@ export class GameEngine {
     this.updateMeta((m) => {
       m.stats.totalRunsCompleted += 1;
       m.runBonusGold = runRewardGold;
+      m.activeRun = null;
     });
     const latest = useMetaStore.getState();
     r.runComplete = true;
@@ -2651,6 +2821,7 @@ export class GameEngine {
     this.updateMeta((m) => {
       m.runBonusGold = grant;
       m.stats.totalTimeSurvived += r.elapsed;
+      m.activeRun = null;
     });
     const latest = useMetaStore.getState();
     r.summary = {
@@ -3123,6 +3294,11 @@ export class GameEngine {
     }
     if (this.tapCooldownTimer > 0) this.tapCooldownTimer = Math.max(0, this.tapCooldownTimer - dt);
     this.flushProgress();
+    this.runSaveTimer -= dt;
+    if (this.runSaveTimer <= 0) {
+      this.runSaveTimer = 5;
+      this.saveRunSnapshot();
+    }
     this.timeSaveAccum += dt;
     if (this.timeSaveAccum >= 1) {
       this.timeSaveAccum -= 1;
@@ -3213,7 +3389,7 @@ export class GameEngine {
 
   private isPaused(): boolean {
     const ui = useUiStore.getState();
-    return ui.panel !== null || ui.reveal !== null || ui.prestigeResult !== null || ui.missionPopup !== null || this.run.summary !== null;
+    return ui.panel !== null || ui.reveal !== null || ui.prestigeResult !== null || ui.missionPopup !== null || ui.tutorialOpen || useCloudStore.getState().conflict !== null || this.run.summary !== null;
   }
 
   private frame(rawDt: number, now: number): void {

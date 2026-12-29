@@ -1,7 +1,7 @@
 import type { TroopLook } from '../types';
 
 export type EnemyKind = 'skeleton' | 'raider' | 'armored' | 'archer' | 'brute' | 'mage' | 'elite';
-export type BossKind = 'bone_tyrant' | 'ember_warlord' | 'dread_colossus';
+export type BossKind = 'bone_tyrant' | 'ember_warlord' | 'dread_colossus' | 'frost_sovereign';
 export type EnemyTypeId = EnemyKind | BossKind;
 
 export type BossAbility =
@@ -153,10 +153,26 @@ const ENEMY_DEFS: Record<EnemyTypeId, EnemyDef> = {
       metal: '#5b544d', head: 'bare', weapon: 'maul', offhand: 'none', glow: '#ff8738',
     },
   },
+  frost_sovereign: {
+    id: 'frost_sovereign', name: 'Frost Sovereign', title: 'The Winter Crown', role: 'boss', isBoss: true,
+    hp: 1550, dmg: 50, speed: 1.45, atkRange: 2.8, atkInterval: 1.3, armor: 0.22,
+    scale: 2.0, goldLoot: 7, foliumValue: 1.1, enrageAt: 0.4,
+    abilities: [
+      { type: 'slam', name: 'Glacial Stomp', cooldown: 7.4, initial: 5.4, radius: 4.1, mult: 1.45 },
+      { type: 'bombard', name: 'Shard Storm', cooldown: 7.0, initial: 4.6, mult: 1.4, splashRadius: 2.7 },
+      { type: 'summon', name: 'Call the Winter Guard', cooldown: 10.5, initial: 7.0, kind: 'armored', count: 2, cap: 6 },
+      { type: 'enrage', name: 'Crown of Blizzards', threshold: 0.4, speedMult: 1.3, attackMult: 1.24 },
+    ],
+    look: {
+      archetype: 'humanoid', build: 'bulky', scale: 2.0,
+      primary: '#263a5c', secondary: '#3f5f86', accent: '#9fe8ff', skin: '#b8d4e6', hair: '#d7eefc',
+      metal: '#bfe6ff', head: 'crown', weapon: 'ice_staff', offhand: 'none', cape: true, capeColor: '#1d3352', glow: '#7fdcff',
+    },
+  },
 };
 
 export const ENEMY_BY_ID: Record<EnemyTypeId, EnemyDef> = ENEMY_DEFS;
-export const BOSS_ORDER: BossKind[] = ['bone_tyrant', 'ember_warlord', 'dread_colossus'];
+export const BOSS_ORDER: BossKind[] = ['bone_tyrant', 'ember_warlord', 'dread_colossus', 'frost_sovereign'];
 export const REGULAR_ENEMY_KINDS: EnemyKind[] = ['skeleton', 'raider', 'armored', 'archer', 'brute', 'mage', 'elite'];
 
 /** Diamonds granted the first time a new enemy type is met. */
@@ -210,7 +226,7 @@ export function enemyFormDef(kind: EnemyTypeId, folium: boolean): EnemyDef {
 }
 
 export function bossForWave(waveIndex: number): BossKind {
-  return BOSS_ORDER[waveIndex % 3];
+  return BOSS_ORDER[waveIndex % BOSS_ORDER.length];
 }
 
 export interface WaveComposition {
