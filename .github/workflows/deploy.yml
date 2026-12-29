@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
 
@@ -19,51 +19,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Apply pending source patch
-        run: |
-          set -euo pipefail
-          cat > /tmp/changes.diff <<'PATCH_EOF'
-          --- a/src/game/cloudSave.ts	2026-12-29 20:55:30.300859242 +0000
-          +++ b/src/game/cloudSave.ts	2026-12-29 20:55:30.380417584 +0000
-          @@ -347,8 +347,17 @@
-             if (m.includes('same password') || m.includes('different from the old')) {
-               return 'Choose a new password that is different from the old one.';
-             }
-          -  if (m.includes('unable to validate email') || m.includes('invalid email') || m.includes('email address is invalid')) {
-          -    return 'Enter a valid email address.';
-          +  if (
-          +    m.includes('unable to validate email') ||
-          +    m.includes('invalid email') ||
-          +    m.includes('email address is invalid') ||
-          +    m.includes('email_address_invalid') ||
-          +    (m.includes('email') && m.includes('is invalid'))
-          +  ) {
-          +    return 'Enter a valid email address. This site cannot send mail to that address.';
-          +  }
-          +  if (m.includes('error sending') || m.includes('smtp') || m.includes('email could not be sent')) {
-          +    return 'The reset email could not be sent right now. Try again later.';
-             }
-             if (m.includes('rate limit') || m.includes('too many')) {
-               return 'Too many emails sent. Wait a minute and try again.';
-          --- a/src/game/data/skills.ts	2026-12-29 20:55:30.376993162 +0000
-          +++ b/src/game/data/skills.ts	2026-12-29 20:55:30.380655676 +0000
-          @@ -493,7 +493,9 @@
-             },
-           ];
-           
-          -const BASE_COST = [3, 7, 13, 24, 42, 70];
-          +// Balance pass: late tiers (IV and V) cost less so one full branch takes fewer runs.
-          +// Old curve was [3, 7, 13, 24, 42, 70]. Early tiers are unchanged.
-          +const BASE_COST = [3, 7, 13, 22, 36, 56];
-           const LANE_COST_MULT = [0.9, 1, 0.95];
-           const LANE_OFFSET = [-66, 0, 66];
-           const BRANCH_ARC = (Math.PI * 2) / SKILL_BRANCHES.length;
-          PATCH_EOF
-          git apply --whitespace=nowarn /tmp/changes.diff
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src
-          if git diff --cached --quiet; then echo "No source changes to commit"; else git commit -m "Balance Oath Tree late tiers and improve email error text"; git push origin HEAD:main; fi
       - uses: actions/setup-node@v4
         with:
           node-version: 20
