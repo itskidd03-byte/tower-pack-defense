@@ -347,8 +347,17 @@ function mapAuthError(raw: string): string {
   if (m.includes('same password') || m.includes('different from the old')) {
     return 'Choose a new password that is different from the old one.';
   }
-  if (m.includes('unable to validate email') || m.includes('invalid email') || m.includes('email address is invalid')) {
-    return 'Enter a valid email address.';
+  if (
+    m.includes('unable to validate email') ||
+    m.includes('invalid email') ||
+    m.includes('email address is invalid') ||
+    m.includes('email_address_invalid') ||
+    (m.includes('email') && m.includes('is invalid'))
+  ) {
+    return 'Enter a valid email address. This site cannot send mail to that address.';
+  }
+  if (m.includes('error sending') || m.includes('smtp') || m.includes('email could not be sent')) {
+    return 'The reset email could not be sent right now. Try again later.';
   }
   if (m.includes('rate limit') || m.includes('too many')) {
     return 'Too many emails sent. Wait a minute and try again.';

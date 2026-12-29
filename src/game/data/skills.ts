@@ -493,7 +493,9 @@ const BRANCH_SPECS: BranchSpec[] = [
   },
 ];
 
-const BASE_COST = [3, 7, 13, 24, 42, 70];
+// Balance pass: late tiers (IV and V) cost less so one full branch takes fewer runs.
+// Old curve was [3, 7, 13, 24, 42, 70]. Early tiers are unchanged.
+const BASE_COST = [3, 7, 13, 22, 36, 56];
 const LANE_COST_MULT = [0.9, 1, 0.95];
 const LANE_OFFSET = [-66, 0, 66];
 const BRANCH_ARC = (Math.PI * 2) / SKILL_BRANCHES.length;
